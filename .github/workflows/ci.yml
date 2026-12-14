@@ -26,8 +26,9 @@ jobs:
       - run: |
           source /opt/ros/jazzy/setup.bash
           apt-get update
-          apt-get install -y python3-pytest python3-numpy ros-jazzy-tf2-ros-py
+          apt-get install -y python3-pytest python3-coverage python3-numpy ros-jazzy-tf2-ros-py
           colcon build --packages-up-to ekf_localization
           source install/setup.bash
           ros2 launch ekf_localization localization.launch.py --show-args
-          python3 -m pytest -v ekf_localization/test
+          python3 -m coverage run --branch --include="*/ekf_localization/*.py" --omit="*/test/*" -m pytest -v ekf_localization/test
+          python3 -m coverage report -m | tee -a "$GITHUB_STEP_SUMMARY"
