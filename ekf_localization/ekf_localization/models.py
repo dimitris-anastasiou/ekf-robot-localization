@@ -30,25 +30,35 @@ def wrap(angle: float) -> float:
 # Motion model
 # ----------------------------------------------------------------------------------------------
 
-def motion(state: Vector, speed: float, yaw_rate: float, dt: float) -> tuple[Vector, Vector]:
+def motion(state: Vector, speed: float, yaw_rate: float, dt: float, integration: str = 'exact') -> tuple[Vector, Vector]:
     """
-    Return the exact constant-twist pose and its state Jacobian.
+    Return the predicted pose and its state Jacobian.
 
     Args:
         state: Previous map x, y and yaw.
         speed: Forward speed in metres per second.
         yaw_rate: Angular speed in radians per second.
         dt: Elapsed seconds.
+        integration: Use exact arc integration or forward euler translation.
 
     Returns:
         Predicted pose and its 3 by 3 derivative with respect to the prior pose.
     """
-    # Integrate the arc using its chord, including the straight-line limit.
-    half = yaw_rate * dt / 2
-    distance = speed * dt * np.sinc(half / math.pi)
-    dx = distance * math.cos(state[2] + half)
-    dy = distance * math.sin(state[2] + half)
-    pose = np.array([state[0] + dx, state[1] + dy, wrap(state[2] + 2 * half)])
+    # Euler uses the initial heading while the exact arc follows its chord.
+    turn = yaw_rate * dt
+    if integration == 'exact':
+        heading = state[2] + turn / 2
+        distance = speed * dt * np.sinc(turn / (2 * math.pi))
+    elif integration == 'euler':
+        heading = state[2]
+        distance = speed * dt
+    else:
+        raise ValueError('Unknown integration method')
+
+    # Apply the selected translation and the full yaw increment.
+    dx = distance * math.cos(heading)
+    dy = distance * math.sin(heading)
+    pose = np.array([state[0] + dx, state[1] + dy, wrap(state[2] + turn)])
 
     # Differentiate the displacement with respect to the previous heading.
     jacobian = np.eye(3)

@@ -9,6 +9,7 @@
     process_variance_rate: [0.05, 0.05, 0.1]
     measurement_variance: [0.1, 0.05]
     gate: 0.0
+    integration: exact
     max_gap: 1.0
     input_depth: 10
     reliable_inputs: false
