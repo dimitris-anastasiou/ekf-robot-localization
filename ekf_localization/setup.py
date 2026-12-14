@@ -15,6 +15,7 @@ setup(
     ],
     python_requires='>=3.10',
     install_requires=['numpy', 'setuptools'],
+    tests_require=['pytest'],
     license='MIT',
     zip_safe=False,
     entry_points={'console_scripts': ['estimator = ekf_localization.estimator_node:main']},
