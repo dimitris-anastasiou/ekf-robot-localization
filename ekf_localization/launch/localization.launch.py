@@ -1,0 +1,30 @@
+"""Launch one configurable estimator per robot namespace."""
+
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
+
+
+def generate_launch_description() -> LaunchDescription:
+    """
+    Expose topic remappings, namespace and the estimator parameter file.
+    """
+    topics = ['odom', 'landmark_observations', 'pose_estimate']
+    config = PathJoinSubstitution([FindPackageShare('ekf_localization'), 'config', 'ekf.yaml'])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument('namespace', default_value=''),
+            DeclareLaunchArgument('params_file', default_value=config),
+            *[DeclareLaunchArgument(t, default_value=t) for t in topics],
+            Node(
+                package='ekf_localization',
+                executable='estimator',
+                namespace=LaunchConfiguration('namespace'),
+                parameters=[LaunchConfiguration('params_file')],
+                remappings=[(t, LaunchConfiguration(t)) for t in topics],
+                output='screen',
+            ),
+        ]
+    )

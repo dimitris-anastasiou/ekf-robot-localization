@@ -1,0 +1,90 @@
+"""Exercise generated messages, namespaced DDS topics and TF in a real ROS graph."""
+
+import math
+import time
+
+import pytest
+import rclpy
+from geometry_msgs.msg import PoseWithCovarianceStamped
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from tf2_msgs.msg import TFMessage
+
+from ekf_localization.estimator_node import Estimator
+from ekf_localization_msgs.msg import LandmarkObservation, LandmarkObservationArray
+
+
+def test_graph() -> None:
+    """
+    Check timestamp alignment, correction, TF composition and stale rejection.
+    """
+    rclpy.init(args=['--ros-args', '-r', '__ns:=/robot_1', '-r', 'odom:=wheel/odom', '-p', 'publish_tf:=true'])
+    estimator = Estimator()
+    client = Node('probe')
+    odom = client.create_publisher(Odometry, '/robot_1/wheel/odom', 10)
+    landmarks = client.create_publisher(LandmarkObservationArray, '/robot_1/landmark_observations', 10)
+    poses = []
+    frames = []
+    pose_sub = client.create_subscription(PoseWithCovarianceStamped, '/robot_1/pose_estimate', poses.append, 10)
+    tf_sub = client.create_subscription(TFMessage, '/tf', frames.append, 10)
+
+    def wait(condition):
+        deadline = time.monotonic() + 10
+        while not condition():
+            assert time.monotonic() < deadline
+            rclpy.spin_once(estimator, timeout_sec=0.01)
+            rclpy.spin_once(client, timeout_sec=0.01)
+
+    try:
+        wait(
+            lambda: (
+                odom.get_subscription_count()
+                and landmarks.get_subscription_count()
+                and pose_sub.get_publisher_count()
+                and tf_sub.get_publisher_count()
+            )
+        )
+        msg = Odometry(child_frame_id='base_link')
+        msg.header.frame_id = 'odom'
+        msg.header.stamp.sec = 1
+        msg.twist.twist.linear.x = 1.0
+        msg.pose.pose.position.x = 2.0
+        msg.pose.pose.orientation.w = 1.0
+        odom.publish(msg)
+        wait(lambda: poses and frames)
+        assert poses[0].header.frame_id == 'map'
+        assert poses[0].pose.covariance[35] == 0.25
+        tf = frames[0].transforms[0]
+        assert (tf.header.frame_id, tf.child_frame_id) == ('map', 'odom')
+        assert tf.transform.translation.x == -2.0
+
+        scan = LandmarkObservationArray(observations=[LandmarkObservation(x=5.0, range=4.0, bearing=0.0)])
+        scan.header.frame_id = 'map'
+        scan.header.stamp.sec = 1
+        scan.header.stamp.nanosec = 500000000
+        landmarks.publish(scan)
+        wait(lambda: estimator.pending)
+        msg.header.stamp.sec = 2
+        odom.publish(msg)
+        wait(lambda: len(poses) == 2)
+        result = poses[-1]
+        assert result.header.stamp == msg.header.stamp
+        assert result.pose.pose.position.x == pytest.approx(1 + 0.5 * 1.025 / 1.125)
+        assert result.pose.covariance[11] == result.pose.covariance[31] != 0
+
+        prior = estimator.ekf.state.copy()
+        estimator.on_landmarks(scan)
+        estimator.on_odom(msg)
+        assert (prior == estimator.ekf.state).all()
+        msg.header.stamp.sec = 5
+        estimator.on_odom(msg)
+        assert (prior == estimator.ekf.state).all()
+        scan.header.stamp.sec = 5
+        scan.header.stamp.nanosec = 0
+        estimator.on_landmarks(scan)
+        assert estimator.ekf.state[0] < prior[0]
+        assert math.isfinite(estimator.ekf.state[2])
+    finally:
+        client.destroy_node()
+        estimator.destroy_node()
+        rclpy.shutdown()

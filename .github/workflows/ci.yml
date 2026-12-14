@@ -1,0 +1,33 @@
+name: Localization
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./ekf_localization pytest pytest-cov ruff
+      - run: ruff check . && ruff format --check .
+      - run: |
+          coverage run --branch --include="*/ekf_localization/ekf.py,*/ekf_localization/models.py" -m pytest ekf_localization/test/test_core.py
+          coverage report -m --fail-under=95
+  ros:
+    runs-on: ubuntu-latest
+    container: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          source /opt/ros/jazzy/setup.bash
+          apt-get update
+          apt-get install -y python3-pytest python3-numpy ros-jazzy-tf2-ros-py
+          colcon build --packages-up-to ekf_localization
+          source install/setup.bash
+          ros2 launch ekf_localization localization.launch.py --show-args
+          python3 -m pytest -v ekf_localization/test

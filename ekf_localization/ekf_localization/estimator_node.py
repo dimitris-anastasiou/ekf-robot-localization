@@ -1,0 +1,186 @@
+"""Fuse timestamped body velocities with known map landmarks in ROS 2."""
+
+import math
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import PoseWithCovarianceStamped, TransformStamped
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
+from tf2_ros import TransformBroadcaster
+
+from ekf_localization_msgs.msg import LandmarkObservationArray
+
+from .ekf import ExtendedKalmanFilter
+
+
+def stamp(message: Odometry | LandmarkObservationArray) -> int:
+    """
+    Preserve nanosecond precision until timestamps are differenced.
+    """
+    return Time.from_msg(message.header.stamp).nanoseconds
+
+
+class Estimator(Node):
+    """Hold each twist until the next odometry stamp, splitting intervals at observations."""
+
+    def __init__(self) -> None:
+        """
+        Declare startup parameters and connect relative topics.
+        """
+        super().__init__('estimator')
+        param = self.declare_parameter
+        self.world = param('map_frame', 'map').value
+        self.odom = param('odom_frame', 'odom').value
+        self.base = param('base_frame', 'base_link').value
+        frames = {self.world, self.odom, self.base}
+        if len(frames) != 3 or any(not f or f.startswith('/') for f in frames):
+            raise ValueError('Use three distinct nonempty frame names without leading slashes')
+
+        self.ekf = ExtendedKalmanFilter(
+            param('initial_pose', [0.0, 0.0, 0.0]).value,
+            param('initial_variance', [1.0, 1.0, 0.25]).value,
+            param('process_variance_rate', [0.05, 0.05, 0.1]).value,
+            param('measurement_variance', [0.1, 0.05]).value,
+            param('gate', 0.0).value,
+        )
+        self.max_gap = param('max_gap', 1.0).value
+        depth = param('input_depth', 10).value
+        if not math.isfinite(self.max_gap) or self.max_gap <= 0 or depth < 1:
+            raise ValueError('Expected positive max_gap and input_depth')
+        reliable = param('reliable_inputs', False).value
+        qos = QoSProfile(
+            depth=depth, reliability=ReliabilityPolicy.RELIABLE if reliable else ReliabilityPolicy.BEST_EFFORT
+        )
+        self.previous: Odometry | None = None
+        self.pending: list[LandmarkObservationArray] = []
+        self.tf = TransformBroadcaster(self) if param('publish_tf', False).value else None
+        self.output = self.create_publisher(PoseWithCovarianceStamped, 'pose_estimate', 10)
+        self.create_subscription(Odometry, 'odom', self.on_odom, qos)
+        self.create_subscription(LandmarkObservationArray, 'landmark_observations', self.on_landmarks, qos)
+
+    def on_landmarks(self, msg: LandmarkObservationArray) -> None:
+        """
+        Queue future observations until odometry brackets the measurement time.
+        """
+        if msg.header.frame_id != self.world or msg.header.stamp.sec < 0:
+            self.get_logger().warning('Ignoring invalid landmark frame or time')
+            return
+        if self.previous is not None:
+            if stamp(msg) < stamp(self.previous):
+                self.get_logger().warning('Ignoring stale landmarks')
+                return
+            if stamp(msg) == stamp(self.previous):
+                self._correct(msg)
+                self._publish(self.previous)
+                return
+
+        self.pending.append(msg)
+        self.pending.sort(key=stamp)
+        if len(self.pending) > 100:
+            self.pending.pop()
+            self.get_logger().warning('Observation buffer full, dropped furthest future array')
+
+    def _correct(self, msg: LandmarkObservationArray) -> None:
+        """
+        Apply independent observations sequentially at their acquisition time.
+        """
+        for item in msg.observations:
+            self.ekf.update((item.x, item.y), item.range, item.bearing)
+
+    def on_odom(self, msg: Odometry) -> None:
+        """
+        Advance to each buffered observation before publishing at the new odometry stamp.
+        """
+        twist = msg.twist.twist
+        if (
+            msg.header.frame_id != self.odom
+            or msg.child_frame_id != self.base
+            or msg.header.stamp.sec < 0
+            or not math.isfinite(twist.linear.x)
+            or not math.isfinite(twist.angular.z)
+        ):
+            self.get_logger().warning('Ignoring invalid odometry')
+            return
+        end = stamp(msg)
+        cursor = stamp(self.previous) if self.previous is not None else end
+        if self.previous is not None and end <= cursor:
+            self.get_logger().warning('Ignoring non-increasing odometry')
+            return
+
+        # Do not extrapolate stale commands over an outage.
+        if (end - cursor) * 1e-9 > self.max_gap:
+            self.get_logger().warning('Odometry gap exceeded max_gap, resuming at current time')
+            cursor = end
+        held = self.previous.twist.twist if self.previous is not None else twist
+        while self.pending and stamp(self.pending[0]) <= end:
+            sample = self.pending.pop(0)
+            at = stamp(sample)
+            if at < cursor:
+                continue
+            if at > cursor:
+                self.ekf.predict(held.linear.x, held.angular.z, (at - cursor) * 1e-9)
+            self._correct(sample)
+            cursor = at
+        if end > cursor:
+            self.ekf.predict(held.linear.x, held.angular.z, (end - cursor) * 1e-9)
+        self.previous = msg
+        self._publish(msg)
+
+    def _publish(self, msg: Odometry) -> None:
+        """
+        Embed the planar covariance into ROS x, y, yaw rows and columns.
+        """
+        result = PoseWithCovarianceStamped()
+        result.header.frame_id = self.world
+        result.header.stamp = msg.header.stamp
+        x, y, yaw = self.ekf.state
+        pose = result.pose.pose
+        pose.position.x, pose.position.y = float(x), float(y)
+        pose.orientation.z, pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+        covariance = np.zeros((6, 6))
+        covariance[np.ix_([0, 1, 5], [0, 1, 5])] = self.ekf.covariance
+        result.pose.covariance = covariance.ravel().tolist()
+        self.output.publish(result)
+        if self.tf is not None:
+            self._broadcast(msg)
+
+    def _broadcast(self, msg: Odometry) -> None:
+        """
+        Compose map-to-base with inverse odom-to-base in SE(2).
+        """
+        pose = msg.pose.pose
+        p, q = pose.position, pose.orientation
+        norm = math.hypot(q.w, q.z, q.x, q.y)
+        if not all(map(math.isfinite, (p.x, p.y, norm))) or abs(norm - 1) > 1e-3:
+            self.get_logger().warning('Skipping TF for invalid odometry pose')
+            return
+        x, y, yaw = self.ekf.state
+        angle = yaw - math.atan2(2 * (q.w * q.z + q.x * q.y), norm**2 - 2 * (q.y**2 + q.z**2))
+        transform = TransformStamped()
+        transform.header.frame_id = self.world
+        transform.header.stamp = msg.header.stamp
+        transform.child_frame_id = self.odom
+        offset = transform.transform.translation
+        offset.x = float(x - math.cos(angle) * p.x + math.sin(angle) * p.y)
+        offset.y = float(y - math.sin(angle) * p.x - math.cos(angle) * p.y)
+        rotation = transform.transform.rotation
+        rotation.z, rotation.w = math.sin(angle / 2), math.cos(angle / 2)
+        self.tf.sendTransform(transform)
+
+
+def main() -> None:
+    """
+    Spin the estimator until shutdown.
+    """
+    rclpy.init()
+    node = Estimator()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
