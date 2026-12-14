@@ -37,8 +37,13 @@ def test_invalid_observations() -> None:
     ekf = ExtendedKalmanFilter(gate=5.991)
 
     # Exercise each measurement rejection path.
-    for point, r, b in [((0.0, 0.0), 1, 0), ((1.0, 0.0), 0, 0), ((1.0, 0.0), 1, np.nan), ((1.0, 0.0), 100, 0)]:
-        assert not ekf.update(point, r, b)
+    for point, distance, bearing in [
+        ((0.0, 0.0), 1, 0),
+        ((1.0, 0.0), 0, 0),
+        ((1.0, 0.0), 1, np.nan),
+        ((1.0, 0.0), 100, 0),
+    ]:
+        assert not ekf.update(point, distance, bearing)
 
     # Verify the rejected measurements left the prior unchanged.
     np.testing.assert_array_equal(ekf.state, np.zeros(3))

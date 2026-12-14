@@ -234,15 +234,19 @@ class Estimator(Node):
         """
         # Check the odometry translation and unit quaternion before broadcasting.
         pose = msg.pose.pose
-        p, q = pose.position, pose.orientation
-        norm = math.hypot(q.w, q.z, q.x, q.y)
-        if not all(map(math.isfinite, (p.x, p.y, norm))) or abs(norm - 1) > 1e-3:
+        position, orientation = pose.position, pose.orientation
+        norm = math.hypot(orientation.w, orientation.z, orientation.x, orientation.y)
+        if not all(map(math.isfinite, (position.x, position.y, norm))) or abs(norm - 1) > 1e-3:
             self.get_logger().warning('Skipping TF for invalid odometry pose')
             return
 
         # Read the current planar estimate.
         x, y, yaw = self.ekf.state
-        angle = yaw - math.atan2(2 * (q.w * q.z + q.x * q.y), norm**2 - 2 * (q.y**2 + q.z**2))
+        odom_yaw = math.atan2(
+            2 * (orientation.w * orientation.z + orientation.x * orientation.y),
+            norm**2 - 2 * (orientation.y**2 + orientation.z**2),
+        )
+        angle = yaw - odom_yaw
 
         # Assign map as the parent and odometry as the child frame.
         transform = TransformStamped()
@@ -252,8 +256,8 @@ class Estimator(Node):
 
         # Subtract the rotated odometry translation from the map position.
         offset = transform.transform.translation
-        offset.x = float(x - math.cos(angle) * p.x + math.sin(angle) * p.y)
-        offset.y = float(y - math.sin(angle) * p.x - math.cos(angle) * p.y)
+        offset.x = float(x - math.cos(angle) * position.x + math.sin(angle) * position.y)
+        offset.y = float(y - math.sin(angle) * position.x - math.cos(angle) * position.y)
 
         # Encode the relative yaw as a unit quaternion.
         rotation = transform.transform.rotation

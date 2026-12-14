@@ -1,12 +1,32 @@
-# Architecture and mathematical model
+# Architecture
 
-This guide defines the filter behind the [Python API](standalone.md) and [ROS node](ros2.md). See [core tests](testing.md) and [ROS tests](ros2-testing.md).
+This guide defines the filter behind the [Python API](standalone/standalone_usage.md) and [ROS node](ros2-usage.md). See [core tests](standalone/standalone_testing.md) and [ROS tests](testing.md).
 
-[Boundaries](#boundaries) · [Prediction](#prediction) · [Correction](#correction)
+
+---
+
+
+
+## Table of Contents
+
+- [Boundaries](#boundaries)
+- [Prediction](#prediction)
+- [Correction](#correction)
+- [Important Notes](#important-notes)
+
+
+---
+
+
 
 ## Boundaries
 
 The message package generates the observation types. The estimator node handles frames, timestamps, QoS and publication. The NumPy filter owns the state and covariance. The motion and observation functions are pure and return analytical state Jacobians.
+
+
+---
+
+
 
 ## Prediction
 
@@ -17,6 +37,11 @@ $$
 $$
 
 Add these increments to the pose and wrap yaw into $[-π,π)$. The state Jacobian $F$ is the identity with its first two entries in the third column set to $-Δy,Δx$. Propagate $P$ as $FPF^T+QΔt$, where $Q$ is a configurable diagonal map-frame variance rate. This additive approximation does not propagate a wheel encoder covariance.
+
+
+---
+
+
 
 ## Correction
 
@@ -36,4 +61,11 @@ $$
 
 Average the result with its transpose to suppress roundoff. Recompute the geometry and residual at the corrected pose before processing the next independent observation.
 
-> **Important** — The EKF is a local approximation. A poor prior, correlated detections or incorrect landmark identities can invalidate its uncertainty estimates.
+
+---
+
+
+
+> ## IMPORTANT NOTES
+>
+> The EKF is a local approximation. A poor prior, correlated detections or incorrect landmark identities can invalidate its uncertainty estimates.

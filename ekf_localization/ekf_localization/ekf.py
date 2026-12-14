@@ -108,7 +108,7 @@ class ExtendedKalmanFilter:
             measured_bearing: Counterclockwise bearing from the forward axis in radians.
 
         Returns:
-            True if this observation changed the posterior, otherwise False.
+            True if this observation was accepted, otherwise False.
         """
         # Discard nonphysical observations before evaluating the model.
         if measured_range <= 0 or not all(map(math.isfinite, (*landmark, measured_range, measured_bearing))):
@@ -120,23 +120,23 @@ class ExtendedKalmanFilter:
             return False
 
         # Wrap the bearing residual across the angle discontinuity.
-        expected, h = model
+        expected, measurement_jacobian = model
         residual = np.array([measured_range, measured_bearing]) - expected
         residual[1] = wrap(residual[1])
 
         # Test the residual against its predicted covariance before correction.
-        cross = self.covariance @ h.T
-        innovation = h @ cross + self._sensor
+        cross_covariance = self.covariance @ measurement_jacobian.T
+        innovation = measurement_jacobian @ cross_covariance + self._sensor
         if self._gate and residual @ np.linalg.solve(innovation, residual) > self._gate:
             return False
 
         # Solve for the gain and correct the pose without inverting the innovation matrix.
-        gain = np.linalg.solve(innovation, cross.T).T
+        gain = np.linalg.solve(innovation, cross_covariance.T).T
         self.state += gain @ residual
         self.state[2] = wrap(self.state[2])
 
         # Joseph form keeps both sources of uncertainty explicit.
-        factor = np.eye(3) - gain @ h
+        factor = np.eye(3) - gain @ measurement_jacobian
         posterior = factor @ self.covariance @ factor.T + gain @ self._sensor @ gain.T
         self.covariance = (posterior + posterior.T) / 2
         return True

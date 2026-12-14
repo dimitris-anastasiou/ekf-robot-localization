@@ -23,13 +23,13 @@ def generate_launch_description() -> LaunchDescription:
         [
             DeclareLaunchArgument('namespace', default_value=''),
             DeclareLaunchArgument('params_file', default_value=config),
-            *[DeclareLaunchArgument(t, default_value=t) for t in topics],
+            *[DeclareLaunchArgument(topic, default_value=topic) for topic in topics],
             Node(
                 package='ekf_localization',
                 executable='estimator',
                 namespace=LaunchConfiguration('namespace'),
                 parameters=[LaunchConfiguration('params_file')],
-                remappings=[(t, LaunchConfiguration(t)) for t in topics],
+                remappings=[(topic, LaunchConfiguration(topic)) for topic in topics],
                 output='screen',
             ),
         ]

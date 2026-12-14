@@ -46,5 +46,7 @@ jobs:
           ros2 launch ekf_localization localization.launch.py --show-args
           colcon test --packages-select ekf_localization --event-handlers console_direct+
           colcon test-result --verbose
+          colcon test --packages-select ekf_localization --event-handlers console_direct+ --pytest-args ' -k' test_graph
+          colcon test-result --verbose
           python3 -m coverage run --branch --include="*/ekf_localization/ekf.py,*/ekf_localization/models.py,*/ekf_localization/estimator_node.py" -m pytest -v ekf_localization/test
           python3 -m coverage report -m | tee -a "$GITHUB_STEP_SUMMARY"
