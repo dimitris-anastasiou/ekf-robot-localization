@@ -1,0 +1,52 @@
+name: Localization
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./ekf_localization pytest coverage ruff==0.6.9 cmakelang==0.6.13 ruamel.yaml==0.19.1
+      - name: Check Python, CMake, YAML and XML
+        run: |
+          ruff check --isolated --extend-select Q --config "lint.flake8-quotes.inline-quotes='single'" ekf_localization
+          cmake-lint ekf_localization_msgs/CMakeLists.txt
+          python - <<'PYTHON'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from ruamel.yaml import YAML
+
+          for path in Path('.').glob('ekf_*/package.xml'):
+              ElementTree.parse(path)
+          for folder in (Path('.github/workflows'), Path('ekf_localization/config')):
+              for path in folder.glob('*.y*ml'):
+                  list(YAML(typ='safe').load_all(path.read_text()))
+          PYTHON
+      - run: |
+          coverage run --branch --include="*/ekf_localization/ekf.py,*/ekf_localization/models.py" -m pytest ekf_localization/test/test_core.py
+          coverage report -m --fail-under=95
+  ros:
+    runs-on: ubuntu-latest
+    container: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          source /opt/ros/jazzy/setup.bash
+          apt-get update
+          apt-get install -y python3-pytest python3-coverage python3-numpy ros-jazzy-tf2-ros-py
+          colcon build --packages-up-to ekf_localization
+          source install/setup.bash
+          ros2 launch ekf_localization localization.launch.py --show-args
+          colcon test --packages-select ekf_localization --event-handlers console_direct+
+          colcon test-result --verbose
+          colcon test --packages-select ekf_localization --event-handlers console_direct+ --pytest-args ' -k' test_graph
+          colcon test-result --verbose
+          python3 -m coverage run --branch --include="*/ekf_localization/ekf.py,*/ekf_localization/models.py,*/ekf_localization/estimator_node.py" -m pytest -v ekf_localization/test
+          python3 -m coverage report -m | tee -a "$GITHUB_STEP_SUMMARY"
