@@ -30,7 +30,9 @@ def wrap(angle: float) -> float:
 # Motion model
 # ----------------------------------------------------------------------------------------------
 
-def motion(state: Vector, speed: float, yaw_rate: float, dt: float, integration: str = 'exact') -> tuple[Vector, Vector]:
+def motion(
+    state: Vector, speed: float, yaw_rate: float, dt: float, integration: str = 'exact',
+) -> tuple[Vector, Vector]:
     """
     Return the predicted pose and its state Jacobian.
 

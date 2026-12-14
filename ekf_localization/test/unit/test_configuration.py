@@ -1,6 +1,5 @@
 """Check invalid noise and filter settings."""
 
-
 import numpy as np
 import pytest
 
