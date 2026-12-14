@@ -23,7 +23,7 @@ Your stack supplies odometry, detection and landmark associations. The estimator
 
 ## Table of Contents
 
-- [Original ROS 2 Demonstration](#original-ros-2-demonstration)
+- [ROS 2 Demonstration](#ros-2-demonstration)
 - [Installation & Setup](#installation--setup)
   - [Dependencies](#dependencies)
   - [Building the Package](#building-the-package)
@@ -36,11 +36,11 @@ Your stack supplies odometry, detection and landmark associations. The estimator
 
 
 
-## Original ROS 2 Demonstration
+## ROS 2 Demonstration
 
-[![Watch the original ROS 2 localization demonstration on YouTube](https://img.youtube.com/vi/xmrllcgkuGU/0.jpg)](https://www.youtube.com/watch?v=xmrllcgkuGU)
+[![Watch the ROS 2 localization demonstration on YouTube](https://img.youtube.com/vi/xmrllcgkuGU/0.jpg)](https://www.youtube.com/watch?v=xmrllcgkuGU)
 
-The video shows the [original implementation](https://github.com/dimitris-anastasiou/ekf-robot-localization/tree/0156b56) in an external simulator.
+This video shows how an extended Kalman filter estimates a mobile robot’s position and heading in a ROS 2 simulation.
 
 
 ---
