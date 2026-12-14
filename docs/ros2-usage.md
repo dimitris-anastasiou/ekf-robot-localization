@@ -98,6 +98,7 @@ Set at startup in YAML. Restart to apply changes.
 | `initial_variance` | [1, 1, 0.25] | Diagonal prior in m², m², rad² |
 | `process_variance_rate` | [0.05, 0.05, 0.1] | Diagonal variance added per second, same ordering |
 | `measurement_variance` | [0.1, 0.05] | Positive range and bearing variances in m² and rad² |
+| `integration` | `exact` | Use `euler` to translate along the initial heading during each interval. |
 | `gate` | 0.0 | Squared Mahalanobis threshold, zero disables. 5.991 is the nominal 95% cutoff for two Gaussian residuals. |
 | `max_gap` | 1.0 | Above this many seconds, retain pose and covariance, discard intervening scans and resume at the new stamp. |
 | `input_depth`, `reliable_inputs` | 10, false | Volatile keep-last QoS. Default best effort accepts either publisher reliability. |

@@ -63,6 +63,7 @@ class Estimator(Node):
             param('process_variance_rate', [0.05, 0.05, 0.1]).value,
             param('measurement_variance', [0.1, 0.05]).value,
             param('gate', 0.0).value,
+            param('integration', 'exact').value,
         )
 
         # Validate the timing and queue limits.

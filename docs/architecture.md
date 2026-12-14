@@ -36,6 +36,8 @@ $$
 Δx=d\cos(θ+a),\qquad Δy=d\sin(θ+a),\qquad Δθ=2a
 $$
 
+The default `exact` scheme follows this arc. The original forward Euler option (`integration="euler"`) instead uses the initial heading for the entire translation and the same angular increment. Both schemes differentiate the displacement they actually apply.
+
 Add these increments to the pose and wrap yaw into $[-π,π)$. The state Jacobian $F$ is the identity with its first two entries in the third column set to $-Δy,Δx$. Propagate $P$ as $FPF^T+QΔt$, where $Q$ is a configurable diagonal map-frame variance rate. This additive approximation does not propagate a wheel encoder covariance.
 
 

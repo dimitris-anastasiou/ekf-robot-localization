@@ -59,6 +59,8 @@ source /opt/ros/jazzy/setup.bash
 mkdir -p ~/ekf_ws/src
 cd ~/ekf_ws
 git clone https://github.com/dimitris-anastasiou/ekf-robot-localization.git src/ekf-robot-localization
+# To review an open dev branch, uncomment the next line before building.
+# git -C src/ekf-robot-localization switch --track origin/dev
 ```
 
 From the workspace root, run `sudo rosdep init` once if the machine has never been initialized. Install the dependencies declared in both package manifests.

@@ -58,5 +58,6 @@ The constructor accepts `initial_pose`, `initial_variance`, `process_variance_ra
 
 
 > ## IMPORTANT NOTES
+> Pass `integration="euler"` to `ExtendedKalmanFilter` for the original first-order motion update. The default integrates a constant twist exactly.
 >
 > The caller owns time ordering, frame conversion and data association. Use one filter per robot.

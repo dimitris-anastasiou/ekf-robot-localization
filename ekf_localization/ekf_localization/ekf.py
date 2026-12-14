@@ -45,6 +45,7 @@ class ExtendedKalmanFilter:
         process_variance_rate: Sequence[float] = (0.05, 0.05, 0.1),
         measurement_variance: Sequence[float] = (0.1, 0.05),
         gate: float = 0.0,
+        integration: str = 'exact',
     ) -> None:
         """
         Initialize diagonal covariances and an optional squared Mahalanobis gate.
@@ -55,6 +56,7 @@ class ExtendedKalmanFilter:
             process_variance_rate: Variance added per second in the same order.
             measurement_variance: Positive range and bearing variances in square metres and square radians.
             gate: Maximum squared Mahalanobis distance. Zero disables rejection by distance.
+            integration: Translation scheme, exact or euler.
         """
         # Copy the initial pose and normalize its heading.
         self.state = _vector(initial_pose, 3)
@@ -75,6 +77,11 @@ class ExtendedKalmanFilter:
         self._sensor = np.diag(sensor)
         self._gate = gate
 
+        # Reject invalid motion settings before accepting measurements.
+        if integration not in ('exact', 'euler'):
+            raise ValueError('Unknown integration method')
+        self._integration = integration
+
 
     # ----------------------------------------------------------------------------------------------
     # Prediction and measurement correction
@@ -94,7 +101,7 @@ class ExtendedKalmanFilter:
             raise ValueError('Expected finite velocities and positive finite dt')
 
         # Propagate the mean and scale additive uncertainty by elapsed time.
-        self.state, transition = motion(self.state, linear_velocity, angular_velocity, dt)
+        self.state, transition = motion(self.state, linear_velocity, angular_velocity, dt, self._integration)
         self.covariance = transition @ self.covariance @ transition.T + dt * self._process
 
 
