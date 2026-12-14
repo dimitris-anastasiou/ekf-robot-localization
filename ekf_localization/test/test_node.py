@@ -93,7 +93,8 @@ def test_graph() -> None:
         rclpy.shutdown()
 
 
-def test_launch(tmp_path: Path) -> None:
+@pytest.mark.parametrize('custom', [False, True])
+def test_launch(tmp_path: Path, custom: bool) -> None:
     """
     Exercise the installed entry point, parameter file, namespace and launch remaps.
     """
@@ -101,19 +102,18 @@ def test_launch(tmp_path: Path) -> None:
     config.write_text('/**:\n  ros__parameters:\n    initial_pose: [2.5, 0.0, 0.0]\n')
     rclpy.init()
     probe = Node('launch_probe')
-    publisher = probe.create_publisher(Odometry, '/demo/wheel', 10)
+    publisher = probe.create_publisher(Odometry, '/demo/wheel' if custom else '/odom', 10)
     poses = []
-    probe.create_subscription(PoseWithCovarianceStamped, '/demo/result', poses.append, 10)
+    probe.create_subscription(
+        PoseWithCovarianceStamped, '/demo/result' if custom else '/pose_estimate', poses.append, 10
+    )
     process = subprocess.Popen(
         [
             'ros2',
             'launch',
             'ekf_localization',
             'localization.launch.py',
-            'namespace:=demo',
-            'odom:=wheel',
-            'pose_estimate:=result',
-            f'params_file:={config}',
+            *(['namespace:=demo', 'odom:=wheel', 'pose_estimate:=result', f'params_file:={config}'] if custom else []),
         ],
         start_new_session=True,
     )
@@ -126,7 +126,7 @@ def test_launch(tmp_path: Path) -> None:
             msg.header.stamp.nanosec += 1
             publisher.publish(msg)
             rclpy.spin_once(probe, timeout_sec=0.1)
-        assert poses[0].pose.pose.position.x == 2.5
+        assert poses[0].pose.pose.position.x == (2.5 if custom else 0.0)
     finally:
         probe.destroy_node()
         rclpy.shutdown()

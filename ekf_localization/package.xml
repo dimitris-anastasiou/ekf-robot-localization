@@ -5,7 +5,7 @@
   <description>Known-landmark localization for planar robots (ekf_localization).</description>
   <maintainer email="144395290+dimitris-anastasiou@users.noreply.github.com">Dimitris Anastasiou</maintainer>
   <license>MIT</license>
-  <buildtool_depend>ament_python</buildtool_depend>
+  <buildtool_depend>python3-setuptools</buildtool_depend>
   <exec_depend>ekf_localization_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
